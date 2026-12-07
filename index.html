@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>小さな世界へ — ズーム体験</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141c30;--ink:#eef3ff;--muted:#aab6d0}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 35%,#1b2946 0%,var(--bg) 70%);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{width:min(1000px,100%);margin:auto;padding:24px 18px 30px}
+header{text-align:center;margin-bottom:16px}h1{font-size:clamp(1.45rem,3vw,2.15rem);margin:0 0 8px;letter-spacing:.04em}.lead{color:var(--muted);margin:0;font-size:.95rem}
+.stagebar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 2px 10px;color:var(--muted);font-size:.9rem}.track{height:5px;background:#27334d;border-radius:99px;overflow:hidden}.fill{height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#a78bfa);transition:width .12s linear}
+.scene{position:relative;height:min(58vh,520px);min-height:340px;margin-top:14px;overflow:hidden;border:1px solid #34415d;border-radius:22px;background:radial-gradient(ellipse at center,#18243b 0%,#0d1527 75%);box-shadow:0 18px 60px #0006;touch-action:none;user-select:none;-webkit-user-select:none}
+.object{position:absolute;border-radius:50%;transform:translate(-50%,-50%);display:grid;place-items:center;will-change:left,top,width,height,opacity,transform;}
+.main-object{left:34%;top:47%;width:min(42vw,280px);height:min(42vw,280px);max-width:280px;max-height:280px;border:2px solid var(--object-color);background:var(--object-color);box-shadow:0 0 28px color-mix(in srgb,var(--object-color) 35%,transparent),inset -12px -14px 28px #0003;}
+.main-object .symbol{font-size:clamp(1.3rem,4vw,2.2rem);font-weight:750;color:#172033;text-shadow:0 1px 1px #ffffff55}
+.next-object{left:59%;top:47%;width:1px;height:1px;min-width:0;min-height:0;border:0;background:var(--next-color);box-shadow:0 0 2px var(--next-color);cursor:pointer;}
+/* 中心位置を見失わないための照準。外側のリングは実際の大きさを表さない。 */
+.next-object::after{content:"";position:absolute;left:50%;top:50%;width:12px;height:12px;transform:translate(-50%,-50%);border:1px solid #ffffffaa;border-radius:50%;box-shadow:0 0 5px #ffffff66;pointer-events:none;}
+.main-label,.next-label{position:absolute;transform:translate(-50%,0);text-align:center;pointer-events:none}.main-label{left:34%;top:calc(47% + min(21vw,145px));width:36%}.next-label{left:59%;top:calc(47% + 20px);width:36%}
+.name{font-size:1.08rem;font-weight:700}.size{color:var(--muted);font-size:.84rem;margin-top:3px}.zoom-hint{position:absolute;bottom:15px;left:0;right:0;text-align:center;color:#b9c6df;font-size:.88rem;pointer-events:none}
+.info{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}.panel{background:#141c30cc;border:1px solid #2c3a55;border-radius:14px;padding:13px 15px;min-height:82px}.panel small{display:block;color:var(--muted);margin-bottom:5px}.panel strong{font-size:1.05rem}
+.controls{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:16px 0 8px}button{border:1px solid #50617f;background:#1b2942;color:var(--ink);padding:10px 17px;border-radius:999px;font:inherit;cursor:pointer}button:hover{background:#263958}button:disabled{opacity:.35;cursor:not-allowed}.note{color:var(--muted);font-size:.8rem;line-height:1.65;margin:14px 4px 0}
+@media(max-width:600px){.app{padding:calc(14px + env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom))}.scene{min-height:330px}.info{grid-template-columns:1fr}.main-object{width:190px;height:190px}.main-label{top:calc(47% + 100px)}.name{font-size:1rem}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><h1>小さな世界へ</h1><p class="lead">上にスワイプ／ホイールを上に回して、物質のスケールをたどろう</p></header>
+<div class="stagebar"><span id="stageText">スタート</span><span id="countText">1 / 6</span></div><div class="track"><div class="fill" id="progress"></div></div>
+<main class="scene" id="scene" aria-label="大きさの比較図">
+ <div class="object main-object" id="mainCircle"><span class="symbol" id="mainSymbol">M</span></div>
+ <div class="main-label" id="mainLabel"><div class="name" id="mainName">ミンティア</div><div class="size" id="mainSize">直径 12 mm</div></div>
+ <div class="object next-object" id="nextDot" title="次の対象へズーム"></div>
+ <div class="next-label" id="nextLabel"><div class="name" id="nextName">赤血球</div><div class="size" id="nextSize">直径 約8 μm</div></div>
+ <div class="zoom-hint" id="hint">上にスワイプ／「ズームイン」を押す</div>
+</main>
+<div class="info"><div class="panel"><small>今回の大きさの比（前：次）</small><strong id="ratio">約1,500：1</strong></div><div class="panel"><small>現在見ているスケール</small><strong id="scale">12 mm</strong></div></div>
+<div class="controls"><button id="back">← 戻る</button><button id="zoom">ズームイン ↓</button><button id="reset">最初に戻る</button></div>
+<p class="note">※大きさは代表的な目安です。タンパク質は種類によって大きさが異なります。原子核は種類によって大きさが異なるため、ここではヘリウム原子核の直径を約3.4 fmとして示しています。陽子の直径は約1.7 fmを目安にしています。<br>※クォークは点状の素粒子として扱われ、確定した直径は測定されていません。最後の「約10⁻¹⁹ m」はクォークそのものの直径ではなく、内部構造を探る実験上のスケールです。<br>※各段階の円と次の対象の直径は、表示している代表値の比率に合わせています。対象間のすき間は、次の対象の直径の約2倍です。極小の対象は画面上で見失わないよう中心位置を示す照準リングを付けています。リングの大きさは実物の大きさを表しません。</p>
+</div>
+<script>
+(()=>{
+ const stages=[
+  {name:'ミンティア',size:'直径 12 mm',meters:1.2e-2,symbol:'M',color:'#55c9f2'},
+  {name:'赤血球',size:'直径 約8 μm',meters:8e-6,symbol:'赤',color:'#ef4444'},
+  {name:'タンパク質',size:'大きさ 約5 nm',meters:5e-9,symbol:'P',color:'#facc15'},
+  {name:'原子',size:'直径 約0.1 nm',meters:1e-10,symbol:'A',color:'#3b82f6'},
+  {name:'原子核（ヘリウム）',size:'直径 約3.4 fm',meters:3.4e-15,symbol:'N',color:'#f97316'},
+  {name:'陽子',size:'直径 約1.7 fm',meters:1.7e-15,symbol:'＋',color:'#a78bfa'},
+  {name:'クォーク（素粒子）',size:'内部構造を探るスケール 約10⁻¹⁹ m',meters:1e-19,symbol:'q',color:'#f8fafc'}
+ ];
+ let index=0, progress=0, target=0, animating=false, lastTime=0;
+ const $=id=>document.getElementById(id);
+ const fmtRatio=n=>n>=1000?'約'+Math.round(n).toLocaleString('ja-JP')+'：1':n>=10?'約'+(Math.round(n*10)/10).toLocaleString('ja-JP')+'：1':'約'+(Math.round(n*100)/100).toLocaleString('ja-JP')+'：1';
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ function updateLabels(){
+  const cur=stages[index],next=stages[index+1];
+  $('stageText').textContent=index===0?'スタート':index===stages.length-1?'ゴール':'ズーム中';
+  $('countText').textContent=`${index+1} / ${stages.length}`;
+  $('mainName').textContent=cur.name;$('mainSize').textContent=cur.size;$('mainSymbol').textContent=cur.symbol;$('scale').textContent=cur.size;
+  $('mainCircle').style.setProperty('--object-color',cur.color);
+  if(next){$('nextName').textContent=next.name;$('nextSize').textContent=next.size;$('nextDot').style.setProperty('--next-color',next.color);$('ratio').textContent=fmtRatio(cur.meters/next.meters);$('nextDot').style.display='block';$('nextLabel').style.display='block';$('hint').textContent='上にスワイプするとズームイン、下にスワイプすると戻ります';}
+  else{$('nextDot').style.display='none';$('nextLabel').style.display='none';$('ratio').textContent='到達';$('hint').textContent='素粒子の内部構造を探る、極めて小さなスケールです';}
+  $('back').disabled=index===0&&progress===0;$('zoom').disabled=index===stages.length-1;
+ }
+ function paint(){
+  const p=progress, ease=p*p*(3-2*p);
+  const main=$('mainCircle'),dot=$('nextDot'),ml=$('mainLabel'),nl=$('nextLabel');
+  // 最終段階では次の対象がないため、到達した対象を通常表示する。
+  if(index===stages.length-1){
+   main.style.left='34%';main.style.opacity=1;main.style.transform='translate(-50%,-50%) scale(1)';
+   ml.style.left='34%';ml.style.opacity=1;dot.style.display='none';nl.style.display='none';
+   $('progress').style.width='100%';return;
+  }
+  dot.style.display='block';nl.style.display='block';
+  // 次の点をズームの中心に固定し、前の円も同じ倍率で拡大しながら退場させる。
+  const cy=47;
+  const ratio=stages[index].meters/stages[index+1].meters;
+  const zoomFactor=Math.pow(ratio,ease);
+  // 次の対象との間隔は、次の対象の直径の約2倍にする。
+  // 円の中心間距離 = 現在の円の半径 + 次の対象の半径 + すき間(次の対象の直径×2)。
+  const baseDiameter=main.offsetWidth;
+  const initialDotDiameter=baseDiameter/ratio;
+  const sceneWidth=$('scene').clientWidth;
+  const mainStartX=34;
+  const dotStartX=(mainStartX/100*sceneWidth + baseDiameter/2 + initialDotDiameter*2.5)/sceneWidth*100;
+  const dotX=dotStartX+(50-dotStartX)*ease;
+  const dotSize=initialDotDiameter*zoomFactor;
+  dot.style.left=dotX+'%';dot.style.top=cy+'%';dot.style.width=dotSize+'px';dot.style.height=dotSize+'px';dot.style.opacity=1;
+  // 前の円は次の点との相対距離を倍率に合わせて広げる。縮小はさせず、拡大＋フェードアウト。
+  const oldX=dotX+(mainStartX-dotStartX)*zoomFactor;
+  main.style.left=oldX+'%';main.style.opacity=1-.92*ease;main.style.transform=`translate(-50%,-50%) scale(${zoomFactor})`;
+  ml.style.left=oldX+'%';ml.style.opacity=1-ease;
+  nl.style.left=dotX+'%';nl.style.top=`calc(${cy}% + ${20+Math.max(0,dotSize/2)}px)`;nl.style.opacity=1-ease;
+  $('progress').style.width=((index+p)/(stages.length-1)*100)+'%';
+ }
+ function frame(t){if(!animating)return;const dt=Math.min(40,t-lastTime||16);lastTime=t;const diff=target-progress;progress+=diff*(1-Math.pow(.001,dt/180));if(Math.abs(diff)<.002){progress=target;animating=false;}
+  paint();if(!animating&&progress>=.995&&index<stages.length-1){index++;progress=0;target=0;updateLabels();paint();}else if(!animating&&progress<=.005&&index>0&&target===0){/* stage transition handled in stepBack */}if(animating)requestAnimationFrame(frame);}
+ function animateTo(v){target=clamp(v,0,1);if(!animating){animating=true;lastTime=0;requestAnimationFrame(frame);}}
+ function forward(){if(index>=stages.length-1)return;if(progress>.995){index++;progress=0;target=0;updateLabels();paint();}else animateTo(Math.min(1,progress+.24));}
+ function backward(){if(progress>.02){animateTo(Math.max(0,progress-.24));return;}if(index>0){index--;progress=1;target=1;updateLabels();paint();animateTo(.76);}}
+ $('zoom').addEventListener('click',forward);$('back').addEventListener('click',backward);$('reset').addEventListener('click',()=>{index=0;progress=0;target=0;animating=false;updateLabels();paint();});$('nextDot').addEventListener('click',()=>animateTo(1));
+ // PC：マウスホイールでズーム。iPad：指の上下スワイプでズーム。
+ $('scene').addEventListener('wheel',e=>{e.preventDefault();if(e.deltaY<0){animateTo(progress+Math.max(.025,Math.abs(e.deltaY)*.0012));}else{if(progress>.01)animateTo(progress-Math.max(.025,Math.abs(e.deltaY)*.0012));else backward();}},{passive:false});
+ let touchStartY=null, touchStartProgress=0, touchMoved=false;
+ $('scene').addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch')return;
+  touchStartY=e.clientY;touchStartProgress=progress;touchMoved=false;
+  try{$('scene').setPointerCapture(e.pointerId);}catch(_){ }
+ });
+ $('scene').addEventListener('pointermove',e=>{
+  if(e.pointerType!=='touch'||touchStartY===null)return;
+  const dy=e.clientY-touchStartY;
+  if(Math.abs(dy)>8)touchMoved=true;
+  if(touchMoved){
+   // 約220pxのスワイプで1段階分のズームを進める／戻す。
+   const next=touchStartProgress-dy/220;
+   if(next>=0)animateTo(Math.min(.999,next));
+   else if(index>0)animateTo(0);
+  }
+ });
+ $('scene').addEventListener('pointerup',e=>{
+  if(e.pointerType!=='touch'||touchStartY===null)return;
+  const dy=e.clientY-touchStartY;
+  if(touchMoved&&dy>45&&progress<.08&&index>0)backward();
+  else if(touchMoved&&dy< -45&&progress>.88)animateTo(1);
+  touchStartY=null;
+ });
+ $('scene').addEventListener('pointercancel',()=>{touchStartY=null;});
+ window.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='PageDown')forward();if(e.key==='ArrowUp'||e.key==='PageUp')backward();});
+ updateLabels();paint();
+})();
+</script>
+</body>
+</html>
